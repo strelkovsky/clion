@@ -1,19 +1,11 @@
-﻿#include <print>
-
-#include <glad/glad.h>
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-
-#include <glfw/glfw3.h>
-
-#include <stb_image_write.h>
-#include <stb_rect_pack.h>
+﻿
 
 #include "backends/glfw/window_factory.hpp"
 
-#include "core/window_manager.hpp"
 #include "core/file.hpp"
 #include "core/rgba.hpp"
+#include "core/window_manager.hpp"
+#include "core/physics.hpp"
 
 #include "graphics/opengl/buffer.hpp"
 #include "graphics/opengl/commands.hpp"
@@ -26,8 +18,11 @@
 #include "graphics/opengl/texture.hpp"
 #include "graphics/opengl/vertex_array.hpp"
 
+#include "data/light.hpp"
+
+#include "camera.hpp"
 #include "geometry.hpp"
-#include "light.hpp"
+#include "geometry_utils.hpp"
 #include "resources.hpp"
 #include "text.hpp"
 
@@ -35,7 +30,7 @@ auto main() -> int32_t
 {
     constexpr core::window::configuration window_configuration
     {
-        "Hello World",1024, 768, 4
+        "Hello World",1920, 1080, 4
     };
 
     const std::unique_ptr<core::base::WindowFactory> window_factory = std::make_unique<backends::glfw::WindowFactory>();
@@ -46,10 +41,10 @@ auto main() -> int32_t
     const auto window = window_manager.window();
     const auto window_events = window_manager.window_events();
 
-    auto window_width = window_configuration.width;
-    auto window_height = window_configuration.height;
+    static auto window_width = window_configuration.width;
+    static auto window_height = window_configuration.height;
 
-    auto window_is_running = true;
+    static auto window_is_running = true;
 
     window_events->callbacks.on_close = [&]
     {
@@ -184,8 +179,8 @@ auto main() -> int32_t
     sprite_geometry_vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
     sprite_geometry_vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
 
-    glm::mat4 model_camera_matrices[2];
-    model_camera_matrices[0] = glm::lookAt(glm::vec3{ 0.0f, 0.0f, 5.0f }, glm::vec3{ 0.0f, 0.0f, 0.0f }, glm::vec3{ 0.0f, 1.f, 0.0f });
+    static glm::mat4 model_camera_matrices[2];
+    model_camera_matrices[0] = glm::lookAt(glm::vec3{ 0.0f, 0.0f, 10.0f }, glm::vec3{ 0.0f, 0.0f, 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f });
     model_camera_matrices[1] = glm::perspective(glm::radians(45.0f), static_cast<float>(window_width) / static_cast<float>(window_height), 0.3f, 100.0f);
 
     glm::mat4 sprite_camera_matrices[2];
@@ -210,14 +205,15 @@ auto main() -> int32_t
     material_ubo.bind(GL_UNIFORM_BUFFER, 2);
     material_ubo.storage(sizeof(glm::vec3), nullptr, GL_DYNAMIC_STORAGE_BIT);
 
-    light default_light;
+    data::light default_light;
     default_light.color = { 1.0f, 0.5f, 0.31f };
-    default_light.position = { 5.0f, 5.0f, 5.0f};
+    default_light.source = { -1.0f, -1.0f, -1.0f};
+    default_light.intensity = 1.0f;
 
     graphics::opengl::Buffer light_ubo;
     light_ubo.create();
     light_ubo.bind(GL_UNIFORM_BUFFER, 3);
-    light_ubo.storage(sizeof(light), &default_light, GL_DYNAMIC_STORAGE_BIT);
+    light_ubo.storage(sizeof(data::light), &default_light, GL_DYNAMIC_STORAGE_BIT);
 
     // идея семплера - вам не нужно указывать для каждой текстуры какой фильтр использовать.
     graphics::opengl::TextureSampler texture_sampler;
@@ -457,16 +453,6 @@ auto main() -> int32_t
 
     glm::mat4 text_matrix {1.0f};
 
-    static auto show_cube = true;
-
-    glfwSetKeyCallback(std::any_cast<GLFWwindow*>(window->handle()), [](GLFWwindow*, int key, int, int action, int)
-    {
-        if (key == GLFW_KEY_SPACE && action == GLFW_PRESS)
-        {
-            show_cube = !show_cube;
-        }
-    });
-
     auto default_texture_width = 1;
     auto default_texture_height = 1;
 
@@ -477,6 +463,90 @@ auto main() -> int32_t
     default_texture.create();
     default_texture.storage(default_texture_width, default_texture_height, GL_RGB8, 1);
     default_texture.subdata(default_texture_width, default_texture_height, GL_RGB, 0, default_pixels);
+
+    // physics
+
+    static btCollisionShape* bt_cube_shape = new btBoxShape({ 1.0f, 1.0f, 1.0f });
+    static btCollisionShape* bt_sphere_shape = new btSphereShape(1.0f);
+
+    btTransform bt_object_transform;
+    bt_object_transform.setIdentity();
+
+    static auto bt_collision_object = new btCollisionObject();
+    bt_collision_object->setCollisionShape(bt_cube_shape);
+    bt_collision_object->setWorldTransform(bt_object_transform);
+
+    static core::Physics physics;
+    physics.init();
+
+    physics.add_collision_object(bt_collision_object);
+
+    constexpr  uint32_t debug_vertices_capacity = 10000;
+
+    graphics::opengl::Buffer debug_vbo;
+    debug_vbo.create();
+    debug_vbo.storage(sizeof(editor_vertex) * debug_vertices_capacity, nullptr, GL_DYNAMIC_STORAGE_BIT);
+
+    graphics::opengl::VertexArray debug_vao;
+    debug_vao.create();
+    debug_vao.attach_vertices(debug_vbo, sizeof(editor_vertex));
+    debug_vao.attach_attribute({ 0, offsetof(editor_vertex,position), 3, GL_FLOAT, 0  });
+    debug_vao.attach_attribute({ 1, offsetof(editor_vertex,color), 3, GL_FLOAT, 0  });
+
+    // physics end
+
+    // input begin
+
+    static auto show_cube = true;
+
+    glfwSetKeyCallback(std::any_cast<GLFWwindow*>(window->handle()), [](GLFWwindow*, int key, int, int action, int)
+    {
+        if (key == GLFW_KEY_SPACE && action == GLFW_PRESS)
+        {
+            show_cube = !show_cube;
+        }
+
+        if (show_cube)
+        {
+            bt_collision_object->setCollisionShape(bt_cube_shape);
+        }
+        else
+        {
+            bt_collision_object->setCollisionShape(bt_sphere_shape);
+        }
+
+        if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
+        {
+            window_is_running = false;
+        }
+    });
+
+    glfwSetMouseButtonCallback(std::any_cast<GLFWwindow*>(window->handle()), [](GLFWwindow* glfw_window, int button, int action, int)
+    {
+        if (button == GLFW_MOUSE_BUTTON_1 && action == GLFW_PRESS)
+        {
+            double mouse_x;
+            double mouse_y;
+
+            glfwGetCursorPos(glfw_window, &mouse_x, &mouse_y);
+
+            core::vec3 out_origin;
+            core::vec3 out_direction;
+
+            // glfw gives the cursor from the top-left corner, the function expects it from the bottom-left
+            screen_pos_to_world_ray(
+                static_cast<int>(mouse_x), window_height - static_cast<int>(mouse_y),
+                window_width, window_height,model_camera_matrices[0],model_camera_matrices[1],
+                out_origin,out_direction);
+
+            if (auto collision_object = physics.raycast(out_origin, out_direction))
+            {
+                std::println("hit");
+            }
+        }
+    });
+
+    // input end
 
     // у этого фреймбуффера будет handel = 0, что будет эквивалентно bind(0)
     graphics::opengl::framebuffer default_fb;
@@ -503,9 +573,20 @@ auto main() -> int32_t
         model_camera_matrices[1] = glm::perspective(glm::radians(45.0f), static_cast<float>(window_width) / static_cast<float>(window_height), 0.3f, 100.0f);
         camera_ubo.subdata(0, sizeof(model_camera_matrices), model_camera_matrices);
 
-        model_program_shader.bind();
-
         transform_ubo.subdata(0, sizeof(model_matrix), &model_matrix);
+
+        bt_object_transform.setFromOpenGLMatrix(&model_matrix[0].x);
+
+        bt_collision_object->setWorldTransform(bt_object_transform);
+
+        physics.update();
+
+        // clamp to the buffer capacity so we never write past the end of debug_vbo
+        const auto debug_vertices_count = std::min<size_t>(physics.debug()->vertices.size(), debug_vertices_capacity);
+
+        debug_vbo.subdata(0, sizeof(core::vec3) * debug_vertices_count, physics.debug()->vertices.data());
+
+        model_program_shader.bind();
 
         if (show_cube)
         {
@@ -523,6 +604,15 @@ auto main() -> int32_t
 
             graphics::opengl::Commands::draw_elements(GL_TRIANGLES, 0, sphere_geometry_elements.size());
         }
+
+        basic_program_shader.bind();
+
+        auto collider_matrix = glm::mat4{ 1.0f };
+        transform_ubo.subdata(0, sizeof(collider_matrix), &collider_matrix);
+
+        debug_vao.bind();
+
+        graphics::opengl::Commands::draw_vertices(GL_LINES, 0, static_cast<int32_t>(debug_vertices_count));
 
         // 2D drawing
 

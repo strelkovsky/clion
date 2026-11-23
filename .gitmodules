@@ -10,3 +10,6 @@
 [submodule "modules/mathematics"]
 	path = modules/mathematics
 	url = https://github.com/strelkovsky/clion_mathematics_module.git
+[submodule "modules/physics"]
+	path = modules/physics
+	url = https://github.com/strelkovsky/clion_physics_module.git

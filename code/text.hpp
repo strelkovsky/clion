@@ -7,11 +7,7 @@
 
 #include "core/vec2.hpp"
 
-struct text_vertex
-{
-    core::vec2 position;
-    core::vec2 texcoord;
-};
+#include "vertex_types.hpp"
 
 struct text_character
 {
@@ -24,6 +20,8 @@ struct text_character
 
 static std::map<GLchar, text_character> font_characters;
 
+static auto font_ascender = 0; // distance in pixels from the baseline to the top of the tallest glyphs
+
 static auto render_text(const graphics::opengl::Buffer& vbo, std::string text) -> void
 {
     auto x = 0.0f;
@@ -32,7 +30,8 @@ static auto render_text(const graphics::opengl::Buffer& vbo, std::string text) -
     {
         auto [texture, size, bearing, advance] = font_characters[*c];
 
-        constexpr auto y = 0.0f;
+        // the baseline sits at the font ascender, so the next anchor (0, 0) is the top-left corner instead of the baseline
+        const auto y = static_cast<float>(font_ascender);
 
         const auto xpos = x + bearing.x;
         const auto ypos = y - bearing.y;
@@ -76,6 +75,8 @@ static auto load_font(std::string_view font_name) -> int32_t
     }
 
     FT_Set_Pixel_Sizes(ft_face, 0, 48);
+
+    font_ascender = static_cast<float>(ft_face->size->metrics.ascender >> 6); // 26.6 fixed point to pixels
 
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
