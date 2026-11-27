@@ -1,22 +1,8 @@
 ﻿#pragma once
 
-#include <map>
-#include <string_view>
+#include "graphics/opengl/pipeline.hpp"
 
-#include <freetype/freetype.h>
-
-#include "core/vec2.hpp"
-
-#include "vertex_types.hpp"
-
-struct text_character
-{
-    graphics::opengl::Texture texture;
-
-    glm::ivec2 size;       // size of glyph
-    glm::ivec2 bearing;    // offset from baseline to left/top of glyph
-    unsigned int advance;  // horizontal offset to advance to next glyph
-};
+#include "text_character.hpp"
 
 static std::map<GLchar, text_character> font_characters;
 
@@ -78,7 +64,8 @@ static auto load_font(std::string_view font_name) -> int32_t
 
     font_ascender = static_cast<float>(ft_face->size->metrics.ascender >> 6); // 26.6 fixed point to pixels
 
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    // pglyph bitmaps are R8 with tightly packed rows, the default aligment of 4 would skew glyphs whose width is not multiple of 4
+    graphics::opengl::Pipeline::pixel_store(GL_UNPACK_ALIGNMENT, 1);
 
     for (unsigned char c = 0; c < 128; c++)
     {
@@ -103,6 +90,9 @@ static auto load_font(std::string_view font_name) -> int32_t
 
         font_characters.insert(std::make_pair(c, character));
     }
+
+    // back to the default, so only the glyph uploads use the tight packing
+    graphics::opengl::Pipeline::pixel_store(GL_UNPACK_ALIGNMENT, 4);
 
     FT_Done_Face(ft_face);
     FT_Done_FreeType(ft_library);

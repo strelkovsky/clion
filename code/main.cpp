@@ -18,7 +18,11 @@
 #include "graphics/opengl/texture.hpp"
 #include "graphics/opengl/vertex_array.hpp"
 
+#include "data/binding.hpp"
+#include "data/camera.hpp"
 #include "data/light.hpp"
+#include "data/material.hpp"
+#include "data/transform.hpp"
 
 #include "camera.hpp"
 #include "geometry.hpp"
@@ -161,66 +165,64 @@ auto main() -> int32_t
     sphere_geometry_vao.attach_attribute({1, offsetof(model_vertex, normal), 3, GL_FLOAT,  0});
     sphere_geometry_vao.attach_attribute({2, offsetof(model_vertex, texcoord), 2, GL_FLOAT,  0});
 
-    const auto [sprite_vertices, sprite_elements] = create_sprite({0, 0, 256.0f, 256.0f}, true);
+    static data::camera model_camera_data;
+    model_camera_data.view       = glm::lookAt(glm::vec3{ 0.0f, 0.0f, 10.0f }, glm::vec3{ 0.0f, 0.0f, 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f });
+    model_camera_data.projection = glm::perspective(glm::radians(45.0f), static_cast<float>(window_width) / static_cast<float>(window_height), 0.3f, 100.0f);
 
-    graphics::opengl::Buffer sprite_geometry_vbo;
-    sprite_geometry_vbo.create();
-    sprite_geometry_vbo.storage(sizeof(sprite_vertex) * sprite_vertices.size(), sprite_vertices.data(), 0);
-
-    graphics::opengl::Buffer sprite_geometry_ebo;
-    sprite_geometry_ebo.create();
-    sprite_geometry_ebo.storage(sizeof(uint32_t) * sprite_elements.size(), sprite_elements.data(), 0);
-
-    graphics::opengl::VertexArray sprite_geometry_vao;
-    sprite_geometry_vao.create();
-    sprite_geometry_vao.attach_vertices(sprite_geometry_vbo, sizeof(sprite_vertex));
-    sprite_geometry_vao.attach_elements(sprite_geometry_ebo);
-
-    sprite_geometry_vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
-    sprite_geometry_vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
-
-    static glm::mat4 model_camera_matrices[2];
-    model_camera_matrices[0] = glm::lookAt(glm::vec3{ 0.0f, 0.0f, 10.0f }, glm::vec3{ 0.0f, 0.0f, 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f });
-    model_camera_matrices[1] = glm::perspective(glm::radians(45.0f), static_cast<float>(window_width) / static_cast<float>(window_height), 0.3f, 100.0f);
-
-    glm::mat4 sprite_camera_matrices[2];
-    sprite_camera_matrices[0] = glm::mat4(1.0f);
-    sprite_camera_matrices[1] = glm::ortho(0.0f, static_cast<float>(window_width), static_cast<float>(window_height), 0.0f, 0.0f, 1.0f);
+    data::camera sprite_camera_data;
+    sprite_camera_data.view       = glm::mat4(1.0f);
+    sprite_camera_data.projection = glm::ortho(0.0f, static_cast<float>(window_width), static_cast<float>(window_height), 0.0f, 0.0f, 1.0f);
 
     graphics::opengl::Buffer camera_ubo;
     camera_ubo.create();
-    camera_ubo.bind(GL_UNIFORM_BUFFER, 0);
-    camera_ubo.storage(sizeof(model_camera_matrices), model_camera_matrices, GL_DYNAMIC_STORAGE_BIT);
+    camera_ubo.bind(GL_UNIFORM_BUFFER, std::to_underlying(data::binding::camera));
+    camera_ubo.storage(sizeof(model_camera_data), &model_camera_data, GL_DYNAMIC_STORAGE_BIT);
 
     glm::mat4 model_matrix {1.0f};
     glm::mat4 sprite_matrix {1.0f};
 
     graphics::opengl::Buffer transform_ubo;
     transform_ubo.create();
-    transform_ubo.bind(GL_UNIFORM_BUFFER, 1);
-    transform_ubo.storage(sizeof(model_matrix), &model_matrix, GL_DYNAMIC_STORAGE_BIT);
+    transform_ubo.bind(GL_UNIFORM_BUFFER, std::to_underlying(data::binding::transform));
+    transform_ubo.storage(sizeof(data::transform), &model_matrix, GL_DYNAMIC_STORAGE_BIT);
 
     graphics::opengl::Buffer material_ubo;
     material_ubo.create();
-    material_ubo.bind(GL_UNIFORM_BUFFER, 2);
-    material_ubo.storage(sizeof(glm::vec3), nullptr, GL_DYNAMIC_STORAGE_BIT);
+    material_ubo.bind(GL_UNIFORM_BUFFER, std::to_underlying(data::binding::material));
+    material_ubo.storage(sizeof(data::material), nullptr, GL_DYNAMIC_STORAGE_BIT);
 
-    data::light default_light;
-    default_light.color = { 1.0f, 0.5f, 0.31f };
-    default_light.source = { -1.0f, -1.0f, -1.0f};
-    default_light.intensity = 1.0f;
+    data::light default_light
+    {
+        .color = { 1.0f, 0.5f, 0.31f },
+        .intensity = 1.0f,
+        .source = { -1.0f, -1.0f, -1.0f},
+    };
 
     graphics::opengl::Buffer light_ubo;
     light_ubo.create();
-    light_ubo.bind(GL_UNIFORM_BUFFER, 3);
+    light_ubo.bind(GL_UNIFORM_BUFFER, std::to_underlying(data::binding::light));
     light_ubo.storage(sizeof(data::light), &default_light, GL_DYNAMIC_STORAGE_BIT);
 
+    graphics::opengl::TextureSampler text_sampler;
+    text_sampler.create();
+    text_sampler.parameter(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    text_sampler.parameter(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    text_sampler.parameter(GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    text_sampler.parameter(GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    text_sampler.bind(0);
+
     // идея семплера - вам не нужно указывать для каждой текстуры какой фильтр использовать.
-    graphics::opengl::TextureSampler texture_sampler;
-    texture_sampler.create();
-    texture_sampler.parameter(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    texture_sampler.parameter(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    texture_sampler.bind(0);
+    graphics::opengl::TextureSampler model_sampler;
+    model_sampler.create();
+    model_sampler.parameter(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    model_sampler.parameter(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    model_sampler.bind(0);
+
+    graphics::opengl::TextureSampler sprite_sampler;
+    sprite_sampler.create();
+    sprite_sampler.parameter(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    sprite_sampler.parameter(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    sprite_sampler.bind(0);
 
     texture_data brick_image = load_texture("textures/pavement_albedo.png");
 
@@ -259,11 +261,12 @@ auto main() -> int32_t
 
     // rectangles packing - begin
 
-    auto images_data = load_textures({ "textures/body/blue_circle.png", "textures/body/blue_square.png", "textures/body/blue_rhombus.png", "textures/body/blue_squircle.png" });
+    std::string folder_name = "textures/characters";
+    auto images_data = load_textures(folder_name);
 
     stbrp_context context;
 
-    auto atlas_width = 1024;
+    auto atlas_width  = 1024;
     auto atlas_height = 1024;
 
     constexpr auto atlas_nodes_count = 1024;
@@ -271,25 +274,37 @@ auto main() -> int32_t
 
     stbrp_init_target(&context, atlas_width, atlas_height, atlas_nodes, atlas_nodes_count);
 
-    constexpr auto rectangles_count = 4;
-    stbrp_rect rectangles[rectangles_count] {};
+    const auto rectangles_count = static_cast<int32_t>(images_data.size());
+    std::vector<stbrp_rect> rectangles(rectangles_count);
+
+    // transparent space arounf each sprite, so linear filtering does not bleed th neighbour sprites into it
+    // each sprite is packed into a slot bigger with the padding and placed in its middle (1px on each size, 2px betweeb sprites)
+    constexpr auto atlas_padding = 2;
 
     for (auto i = 0; i < images_data.size(); ++i)
     {
         const auto& image_data = images_data[i];
 
-        rectangles[i].w = image_data.width;
-        rectangles[i].h = image_data.height;
+        rectangles[i].w = image_data.width  + atlas_padding;
+        rectangles[i].h = image_data.height + atlas_padding;
     }
 
-    auto all_packed = stbrp_pack_rects(&context, rectangles, images_data.size());
+    auto all_packed = stbrp_pack_rects(&context, rectangles.data(), images_data.size());
+
+    for (auto& rectangle : rectangles)
+    {
+        rectangle.x += atlas_padding / 2;
+        rectangle.y += atlas_padding / 2;
+        rectangle.w -= atlas_padding;
+        rectangle.h -= atlas_padding;
+    }
 
     printf("Packing status: %s\n\n", all_packed ? "All packed successfully!" : "Some rectangles did not fit.");
 
     geometry<sprite_vertex, uint32_t> rectangles_geometry;
 
     std::ofstream outout_file;
-    outout_file.open("rectangles.txt", std::ios::trunc); // TODO check what whis ios::trunc does
+    outout_file.open(folder_name + ".txt", std::ios::trunc); // TODO check what whis ios::trunc does
     // TODO have the extension as sprites
 
     for (auto i = 0; i < images_data.size(); ++i)
@@ -309,6 +324,24 @@ auto main() -> int32_t
             printf("Rect : FAILED to pack [Size: %dx%d]\n", rectangles[i].w, rectangles[i].h);
         }
     }
+
+    const auto [sprite_vertices, sprite_elements] = create_sprite({0, 0, static_cast<float>(atlas_width), static_cast<float>(atlas_height)}, true);
+
+    graphics::opengl::Buffer sprite_geometry_vbo;
+    sprite_geometry_vbo.create();
+    sprite_geometry_vbo.storage(sizeof(sprite_vertex) * sprite_vertices.size(), sprite_vertices.data(), 0);
+
+    graphics::opengl::Buffer sprite_geometry_ebo;
+    sprite_geometry_ebo.create();
+    sprite_geometry_ebo.storage(sizeof(uint32_t) * sprite_elements.size(), sprite_elements.data(), 0);
+
+    graphics::opengl::VertexArray sprite_geometry_vao;
+    sprite_geometry_vao.create();
+    sprite_geometry_vao.attach_vertices(sprite_geometry_vbo, sizeof(sprite_vertex));
+    sprite_geometry_vao.attach_elements(sprite_geometry_ebo);
+
+    sprite_geometry_vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
+    sprite_geometry_vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
 
     // rectangles packing - end
 
@@ -392,18 +425,14 @@ auto main() -> int32_t
     // тут вызов не нужен, тк мы здесь рендерим в забинженный фреймбуффер, в котором уже установлены цвет и дептх.
     //graphics::opengl::Commands::clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    graphics::opengl::Pipeline::enable(GL_BLEND);
-
-    //glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    //лучше использовать отдельную функцию:
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    // TODO use the glBlendFuncSeparatei seems to work directly with the framebuffer?
-    // TODO check the glBlendFunc if is still usable or not
+    // no blending: the spites do not overlap, so they are copied as they are
+    // blending over the transparent clear color would multiply the rgb of the semi-transparent edges by alpha (dark edges in the png)
+    graphics::opengl::Pipeline::disable(GL_BLEND);
 
     // rectangles
 
-    sprite_camera_matrices[1] = glm::ortho(0.0f, static_cast<float>(atlas_width), static_cast<float>(atlas_height), 0.0f, 0.0f, 1.0f);
-    camera_ubo.subdata(0, sizeof(sprite_camera_matrices), sprite_camera_matrices);
+    sprite_camera_data.projection = glm::ortho(0.0f, static_cast<float>(atlas_width), static_cast<float>(atlas_height), 0.0f, 0.0f, 1.0f);
+    camera_ubo.subdata(0, sizeof(sprite_camera_data), &sprite_camera_data);
 
     sprite_program_shader.bind();
 
@@ -438,7 +467,7 @@ auto main() -> int32_t
 
     if (auto* pixels = static_cast<uint8_t*>(framebuffer_pbo.map(0, buffer_size, GL_MAP_READ_BIT)))
     {
-        stbi_write_png("sprite_atlas.png",
+        stbi_write_png((folder_name +"_atlas.png").c_str(),
                    atlas_width, atlas_height, channels,
                    pixels + atlas_width * channels * (atlas_height - 1),
                    -atlas_width * channels);
@@ -447,6 +476,9 @@ auto main() -> int32_t
     }
 
     // atlas output end
+
+    graphics::opengl::Pipeline::enable(GL_BLEND);
+    graphics::opengl::Pipeline::blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
     glm::vec3 red_color { 1.0f, 0.0f, 0.0f };
     glm::vec3 blue_color { 0.0f, 0.0f, 1.0f };
@@ -536,7 +568,7 @@ auto main() -> int32_t
             // glfw gives the cursor from the top-left corner, the function expects it from the bottom-left
             screen_pos_to_world_ray(
                 static_cast<int>(mouse_x), window_height - static_cast<int>(mouse_y),
-                window_width, window_height,model_camera_matrices[0],model_camera_matrices[1],
+                window_width, window_height,model_camera_data.view,model_camera_data.projection,
                 out_origin,out_direction);
 
             if (auto collision_object = physics.raycast(out_origin, out_direction))
@@ -568,10 +600,12 @@ auto main() -> int32_t
 
         graphics::opengl::Pipeline::enable(GL_DEPTH_TEST);
 
+        model_sampler.bind(0);
+
         // models
 
-        model_camera_matrices[1] = glm::perspective(glm::radians(45.0f), static_cast<float>(window_width) / static_cast<float>(window_height), 0.3f, 100.0f);
-        camera_ubo.subdata(0, sizeof(model_camera_matrices), model_camera_matrices);
+        model_camera_data.projection = glm::perspective(glm::radians(45.0f), static_cast<float>(window_width) / static_cast<float>(window_height), 0.3f, 100.0f);
+        camera_ubo.subdata(0, sizeof(model_camera_data), &model_camera_data);
 
         transform_ubo.subdata(0, sizeof(model_matrix), &model_matrix);
 
@@ -620,8 +654,10 @@ auto main() -> int32_t
 
         // sprites
 
-        sprite_camera_matrices[1] = glm::ortho(0.0f, static_cast<float>(window_width), static_cast<float>(window_height), 0.0f, 0.0f, 1.0f);
-        camera_ubo.subdata(0, sizeof(sprite_camera_matrices), sprite_camera_matrices);
+        sprite_sampler.bind(0);
+
+        sprite_camera_data.projection = glm::ortho(0.0f, static_cast<float>(window_width), static_cast<float>(window_height), 0.0f, 0.0f, 1.0f);
+        camera_ubo.subdata(0, sizeof(sprite_camera_data), &sprite_camera_data);
 
         sprite_program_shader.bind();
 
@@ -635,16 +671,18 @@ auto main() -> int32_t
 
         // texts
 
+        text_sampler.bind(0);
+
         text_program_shader.bind();
 
         text_vao.bind();
 
-        text_matrix = glm::translate(glm::mat4(1.0f), { 200.0f, 100.0f, 0.0f });
+        text_matrix = glm::translate(glm::mat4(1.0f), { 200.0f, 700.0f, 0.0f });
         transform_ubo.subdata(0, sizeof(text_matrix), &text_matrix);
         material_ubo.subdata(0, sizeof(glm::vec3), &red_color);
         render_text(text_vbo, "This is sample text");
 
-        text_matrix = glm::translate(glm::mat4(1.0f), { 200.0f, 750.0f, 0.0f });
+        text_matrix = glm::translate(glm::mat4(1.0f), { 200.0f, 800.0f, 0.0f });
         text_matrix = glm::scale(text_matrix, { 0.5f, 0.5f, 0.5f });
         transform_ubo.subdata(0, sizeof(text_matrix), &text_matrix);
         material_ubo.subdata(0, sizeof(glm::vec3), &blue_color);
@@ -654,7 +692,7 @@ auto main() -> int32_t
     }
 
     brick_texture.destroy();
-    texture_sampler.destroy();
+    model_sampler.destroy();
 
     cube_geometry_vao.destroy();
     sprite_geometry_vao.destroy();
