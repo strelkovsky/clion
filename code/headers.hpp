@@ -4,6 +4,7 @@
 #include <print>
 
 #include <filesystem>
+#include <fstream>
 
 #include <glad/glad.h>
 #include <glm/glm.hpp>
