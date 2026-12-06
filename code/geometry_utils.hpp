@@ -17,12 +17,14 @@ inline auto create_sprite(const core::rect& position, const bool flip_vertical) 
 
     geometry<sprite_vertex, uint32_t> geometry
     {
+        .vertices
         {
             { position.min, { 0.0f, v_top } },
             { { position.max.x, position.min.y }, { 1.0f, v_top } },
             {  position.max, { 1.0f, v_bottom } },
             { { position.min.x, position.max.y }, { 0.0f, v_bottom } }
         },
+        .elements
         {
             0, 2, 1,
             0, 3, 2

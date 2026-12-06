@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-struct texture_data
+struct image_data
 {
     int32_t width;
     int32_t height;

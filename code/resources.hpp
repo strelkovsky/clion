@@ -2,11 +2,11 @@
 
 #include <stb_image.h>
 
-#include "texture_data.hpp"
+#include "image_data.hpp"
 
-inline auto load_texture(std::string_view filename) -> texture_data
+inline auto load_image(std::string_view filename) -> image_data
 {
-    texture_data data{};
+    image_data data{};
 
     data.pixels = stbi_load(filename.data(), &data.width, &data.height, &data.channels, 0);
 
@@ -18,19 +18,19 @@ inline auto load_texture(std::string_view filename) -> texture_data
     return data;
 }
 
-inline auto load_textures(const std::vector<std::string_view>& filenames) -> std::vector<texture_data>
+inline auto load_images(const std::vector<std::string_view>& filenames) -> std::vector<image_data>
 {
-    std::vector<texture_data> data;
+    std::vector<image_data> data;
 
     for (const auto& filename : filenames)
     {
-        data.emplace_back(load_texture(filename));
+        data.emplace_back(load_image(filename));
     }
 
     return data;
 }
 
-inline auto load_textures(std::string_view folder) -> std::vector<texture_data>
+inline auto load_images(std::string_view folder) -> std::vector<image_data>
 {
     std::vector<std::filesystem::path> filenames;
 
@@ -53,11 +53,11 @@ inline auto load_textures(std::string_view folder) -> std::vector<texture_data>
 
     std::ranges::sort(filenames);
 
-    std::vector<texture_data> data;
+    std::vector<image_data> data;
 
     for (const auto& filename : filenames)
     {
-        data.emplace_back(load_texture(filename.string()));
+        data.emplace_back(load_image(filename.string()));
     }
 
     return data;

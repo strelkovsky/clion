@@ -26,6 +26,7 @@
 #include "geometry.hpp"
 #include "geometry_utils.hpp"
 #include "resources.hpp"
+#include "sprite.hpp"
 #include "sprite_packer.hpp"
 #include "text.hpp"
 
@@ -48,6 +49,12 @@ auto main() -> int32_t
     static auto window_height = window_configuration.height;
 
     static auto window_is_running = true;
+
+    window_events->callbacks.on_resize = [&](uint32_t width, uint32_t height)
+    {
+        window_width = width;
+        window_height = height;
+    };
 
     window_events->callbacks.on_close = [&]
     {
@@ -223,7 +230,7 @@ auto main() -> int32_t
     sprite_sampler.parameter(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     sprite_sampler.bind(0);
 
-    texture_data brick_image = load_texture("textures/pavement_albedo.png");
+    image_data brick_image = load_image("textures/pavement_albedo.png");
 
     graphics::opengl::Texture brick_texture;
     brick_texture.type = GL_TEXTURE_2D;
@@ -241,7 +248,7 @@ auto main() -> int32_t
 
     graphics::opengl::Buffer text_vbo;
     text_vbo.create();
-    text_vbo.storage(1000 * sizeof(float), nullptr, GL_DYNAMIC_STORAGE_BIT);
+    text_vbo.storage(1000 * sizeof(float), nullptr, GL_DYNAMIC_STORAGE_BIT); // TODO here the buffer is to big?
 
     // graphics::opengl::Buffer text_ebo;
     // text_ebo.create();
@@ -258,166 +265,88 @@ auto main() -> int32_t
 
     // fonts - end
 
-    // rectangles packing - begin
+    // atlas outpupt begin
 
-    std::string folder_name = "textures/characters";
-    auto atlas_width  = 1024;
-    auto atlas_height = 1024;
+    SpritePacker characters_packer {"textures/characters", 1024, 1024};
+    characters_packer.init();
+    characters_packer.build(sprite_program_shader, sprite_sampler, camera_ubo, transform_ubo);
 
-    SpritePacker sprite_packer;
-    sprite_packer.init(folder_name, atlas_width, atlas_height);
-
-    const auto [sprite_vertices, sprite_elements] = create_sprite({0, 0, static_cast<float>(atlas_width), static_cast<float>(atlas_height)}, true);
-
-    graphics::opengl::Buffer sprite_geometry_vbo;
-    sprite_geometry_vbo.create();
-    sprite_geometry_vbo.storage(sizeof(sprite_vertex) * sprite_vertices.size(), sprite_vertices.data(), 0);
-
-    graphics::opengl::Buffer sprite_geometry_ebo;
-    sprite_geometry_ebo.create();
-    sprite_geometry_ebo.storage(sizeof(uint32_t) * sprite_elements.size(), sprite_elements.data(), 0);
-
-    graphics::opengl::VertexArray sprite_geometry_vao;
-    sprite_geometry_vao.create();
-    sprite_geometry_vao.attach_vertices(sprite_geometry_vbo, sizeof(sprite_vertex));
-    sprite_geometry_vao.attach_elements(sprite_geometry_ebo);
-
-    sprite_geometry_vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
-    sprite_geometry_vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
-
-    // rectangles packing - end
-
-    // framebuffer - begin
-
-    graphics::opengl::framebuffer framebuffer;
-    framebuffer.create();
-    framebuffer.bind(); // TODO в DSA вроде не нужно
-
-    graphics::opengl::Texture framebuffer_texture;
-    framebuffer_texture.type = GL_TEXTURE_2D;
-    framebuffer_texture.create();
-    framebuffer_texture.storage(atlas_width, atlas_height, GL_RGBA8, 1);
-
-    //graphics::opengl::Renderbuffer renderbuffer;
-    //renderbuffer.create();
-    //renderbuffer.storage(atlas_width, atlas_height, GL_DEPTH_COMPONENT24);
-
-    //glNamedFramebufferTexture(framebuffer, framebuffer_texture.handle, framebuffer_texture.handle, 0);
-    // сюда отрисуется только ColorBit
-    framebuffer.attach(framebuffer_texture,GL_COLOR_ATTACHMENT0, 0);
-    // а сюда только DepthBit
-    //framebuffer.attach(renderbuffer,GL_DEPTH_ATTACHMENT);
-
-    // для работы буфера кадров нужно что-то к нему прикрепить,
-    // он должен куда-то выводить изображение (какой-то контейнер, учакток памяти, чаще всего - текстуры).
-    // а еще есть т.н. буфер рендеринга. Разница между ним и текстурой в том, что текстуру можно увидеть,
-    // прикрепить к другому объекту, или сделать с ней что угодно. А буфер рендеринга - это то, чего вы не
-    // видите, это просто часть буфера кадров. Допустим, буфер глубины может быть чем-то вроде буфера рендеринга.
-
-
-    // framebuffer - end
-
-    // pixel buffer object
-
-    graphics::opengl::Buffer framebuffer_pbo;
-    framebuffer_pbo.create();
-    //glNamedBufferStorage(framebuffer_pbo.handle, atlas_width * atlas_height * 4, nullptr, GL_MAP_READ_BIT);
-    framebuffer_pbo.storage(atlas_width * atlas_height * 4, nullptr, GL_MAP_READ_BIT);
-    framebuffer_pbo.bind(GL_PIXEL_PACK_BUFFER);
-
-    // rectangles
-
-    graphics::opengl::Buffer rectangles_vbo;
-    rectangles_vbo.create();
-    rectangles_vbo.storage(sizeof(sprite_vertex) * sprite_packer.rectangles_geometry.vertices.size(), sprite_packer.rectangles_geometry.vertices.data(), 0);
-
-    graphics::opengl::Buffer rectangles_ebo;
-    rectangles_ebo.create();
-    rectangles_ebo.storage(sizeof(uint32_t) * sprite_packer.rectangles_geometry.elements.size(), sprite_packer.rectangles_geometry.elements.data(), 0);
-
-    graphics::opengl::VertexArray rectangles_vao;
-    rectangles_vao.create();
-
-    rectangles_vao.attach_vertices(rectangles_vbo, sizeof(sprite_vertex));
-    rectangles_vao.attach_elements(rectangles_ebo);
-
-    rectangles_vao.attach_attribute({ 0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0 });
-    rectangles_vao.attach_attribute({ 1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT, 0 });
-
-    window_events->callbacks.on_resize = [&](uint32_t width, uint32_t height)
-    {
-        window_width = width;
-        window_height = height;
-    };
-
-    core::rgba framebuffer_color { 0.0f, 0.0f, 0.0f, 0.0f };
-
-    graphics::opengl::Commands::clear(0.5f, 0.5f, 0.5f, 1.0f);
-
-    graphics::opengl::Pipeline::enable(GL_MULTISAMPLE);
-    //graphics::opengl::Pipeline::enable(GL_DEPTH_TEST);
-
-    // atlas output begin
-
-    framebuffer.clear(&framebuffer_color.r, 0);
-    //framebuffer.clear(1.0f);
-    framebuffer.bind();
-
-    graphics::opengl::Commands::viewport(0, 0, atlas_width, atlas_height);
-    // тут вызов не нужен, тк мы здесь рендерим в забинженный фреймбуффер, в котором уже установлены цвет и дептх.
-    //graphics::opengl::Commands::clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-    // no blending: the spites do not overlap, so they are copied as they are
-    // blending over the transparent clear color would multiply the rgb of the semi-transparent edges by alpha (dark edges in the png)
-    graphics::opengl::Pipeline::disable(GL_BLEND);
-
-    // rectangles
-
-    sprite_camera_data.projection = glm::ortho(0.0f, static_cast<float>(atlas_width), static_cast<float>(atlas_height), 0.0f, 0.0f, 1.0f);
-    camera_ubo.subdata(0, sizeof(sprite_camera_data), &sprite_camera_data);
-
-    sprite_program_shader.bind();
-
-    rectangles_vao.bind();
-
-    for (auto i = 0; i < sprite_packer.images_data.size(); ++i)
-    {
-        auto& rectangle = sprite_packer.rectangles[i];
-
-        // TODO remove it if needed later on
-        auto parent_matrix = glm::translate(glm::mat4(1.0f), { 0.0f, 0.0f, 0.0f });
-
-        auto rectangle_matrix = glm::translate(parent_matrix, { rectangle.x, rectangle.y, 0.0f });
-        transform_ubo.subdata(0, sizeof(glm::mat4), &rectangle_matrix);
-
-        graphics::opengl::Texture rectangle_texture;
-        rectangle_texture.type = GL_TEXTURE_2D;
-        rectangle_texture.create();
-        rectangle_texture.storage(rectangle.w, rectangle.h, GL_RGBA8, 1);
-        rectangle_texture.subdata(rectangle.w, rectangle.h, GL_RGBA, 0, sprite_packer.images_data[i].pixels);
-        rectangle_texture.bind(0);
-
-        graphics::opengl::Commands::draw_elements(GL_TRIANGLES, i * 6, 6);
-
-        rectangle_texture.destroy();
-    }
-
-    auto channels = 4;
-    auto buffer_size = atlas_width * atlas_height * channels;
-
-    graphics::opengl::Commands::read_piexels(0, 0, atlas_width, atlas_height, GL_RGBA, GL_UNSIGNED_BYTE, buffer_size);
-
-    if (auto* pixels = static_cast<uint8_t*>(framebuffer_pbo.map(0, buffer_size, GL_MAP_READ_BIT)))
-    {
-        stbi_write_png((folder_name +"_atlas.png").c_str(),
-                   atlas_width, atlas_height, channels,
-                   pixels + atlas_width * channels * (atlas_height - 1),
-                   -atlas_width * channels);
-
-        framebuffer_pbo.unmap();
-    }
+    SpritePacker characters_faces_packer {"textures/characters_faces", 512, 512};
+    characters_faces_packer.init();
+    characters_faces_packer.build(sprite_program_shader, sprite_sampler, camera_ubo, transform_ubo);
 
     // atlas output end
+
+    // sprite atlas reading - begin
+
+    std::ifstream sprite_atlas_file {"textures/characters.txt"};
+
+    std::string texture_filename;
+    sprite_atlas_file >> texture_filename;
+
+    uint32_t rectangles_count;
+    sprite_atlas_file >> rectangles_count;
+
+    std::vector<sprite> sprites;
+
+    geometry<sprite_vertex, uint32_t> sprites_geometry;
+
+    for (uint32_t i = 0; i < rectangles_count; i++)
+    {
+        sprite sprite;
+        sprite_atlas_file >> sprite.x >> sprite.y >> sprite.w >> sprite.h;
+
+        sprites.emplace_back(sprite);
+
+        sprites_geometry.append(create_sprite({0, 0, sprite.w, sprite.h}, false));
+    }
+
+    graphics::opengl::Buffer sprites_vbo;
+    sprites_vbo.create();
+    sprites_vbo.storage(sizeof(sprite_vertex) * sprites_geometry.vertices.size(), sprites_geometry.vertices.data(), 0);
+
+    graphics::opengl::Buffer sprites_ebo;
+    sprites_ebo.create();
+    sprites_ebo.storage(sizeof(uint32_t) * sprites_geometry.elements.size(), sprites_geometry.elements.data(), 0);
+
+    graphics::opengl::VertexArray sprites_vao;
+    sprites_vao.create();
+    sprites_vao.attach_vertices(sprites_vbo, sizeof(sprite_vertex));
+    sprites_vao.attach_elements(sprites_ebo);
+    sprites_vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
+    sprites_vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
+
+    auto sprite_atlas_image = load_image(texture_filename);
+
+    graphics::opengl::Texture sprite_atlas_texture;
+    sprite_atlas_texture.type = GL_TEXTURE_2D;
+    sprite_atlas_texture.create();
+    sprite_atlas_texture.storage(sprite_atlas_image.width, sprite_atlas_image.height, GL_RGBA8, 1);
+    sprite_atlas_texture.subdata(sprite_atlas_image.width, sprite_atlas_image.height, GL_RGBA, 0, sprite_atlas_image.pixels);
+
+    // sprite atlas reading - end
+
+    // atlas viewer - begin
+
+    const auto [atlas_viewer_vertices, atlas_viewer_elements] = create_sprite({0, 0, 256, 256}, true);
+
+    graphics::opengl::Buffer atlas_viewer_geometry_vbo;
+    atlas_viewer_geometry_vbo.create();
+    atlas_viewer_geometry_vbo.storage(sizeof(sprite_vertex) * atlas_viewer_vertices.size(), atlas_viewer_vertices.data(), 0);
+
+    graphics::opengl::Buffer atlas_viewer_geometry_ebo;
+    atlas_viewer_geometry_ebo.create();
+    atlas_viewer_geometry_ebo.storage(sizeof(uint32_t) * atlas_viewer_elements.size(), atlas_viewer_elements.data(), 0);
+
+    graphics::opengl::VertexArray atlas_viewer_geometry_vao;
+    atlas_viewer_geometry_vao.create();
+    atlas_viewer_geometry_vao.attach_vertices(atlas_viewer_geometry_vbo, sizeof(sprite_vertex));
+    atlas_viewer_geometry_vao.attach_elements(atlas_viewer_geometry_ebo);
+
+    atlas_viewer_geometry_vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
+    atlas_viewer_geometry_vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
+
+    // atlas viewer - end
 
     graphics::opengl::Pipeline::enable(GL_BLEND);
     graphics::opengl::Pipeline::blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -472,8 +401,9 @@ auto main() -> int32_t
     // input begin
 
     static auto show_cube = true;
+    static auto show_body = true;
 
-    glfwSetKeyCallback(std::any_cast<GLFWwindow*>(window->handle()), [](GLFWwindow*, int key, int, int action, int)
+    glfwSetKeyCallback(std::any_cast<GLFWwindow*>(window->handle()), [](GLFWwindow*, int32_t key, int32_t, int32_t action, int32_t)
     {
         if (key == GLFW_KEY_SPACE && action == GLFW_PRESS)
         {
@@ -492,6 +422,11 @@ auto main() -> int32_t
         if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
         {
             window_is_running = false;
+        }
+
+        if (key == GLFW_KEY_TAB && action == GLFW_PRESS)
+        {
+            show_body = !show_body;
         }
     });
 
@@ -603,13 +538,39 @@ auto main() -> int32_t
 
         sprite_program_shader.bind();
 
-        framebuffer_texture.bind(0);
+        // sprites drawing - begin
 
-        sprite_geometry_vao.bind();
+        uint32_t current_sprite_index = 0;
+
+        sprite_atlas_texture.bind(0);
+
+        glm::mat4 current_sprite_matrix = glm::translate(glm::mat4(1.0f), glm::vec3(450.0f, 450.0f, 0.0f));
+        transform_ubo.subdata(0, sizeof(current_sprite_matrix), &current_sprite_matrix);
+
+        sprites_vao.bind();
+
+        graphics::opengl::Commands::draw_elements(GL_TRIANGLES, current_sprite_index * 6, 6);
+
+        // sprites drawing - end
+
+        // atlas viewer - begin
+
+        if (show_body)
+        {
+            characters_packer.texture.bind(0);
+        }
+        else
+        {
+            characters_faces_packer.texture.bind(0);
+        }
 
         transform_ubo.subdata(0, sizeof(sprite_matrix), &sprite_matrix);
 
-        graphics::opengl::Commands::draw_elements(GL_TRIANGLES, 0, sprite_elements.size());
+        atlas_viewer_geometry_vao.bind();
+
+        graphics::opengl::Commands::draw_elements(GL_TRIANGLES, 0, atlas_viewer_elements.size());
+
+        // atlas viewer - end
 
         // texts
 
@@ -636,13 +597,15 @@ auto main() -> int32_t
     brick_texture.destroy();
     model_sampler.destroy();
 
+    // TODO when we will have a resource/graphics manager maybe reuse these instead of delete? maybe it will save some time or something else
+
     cube_geometry_vao.destroy();
-    sprite_geometry_vao.destroy();
+    atlas_viewer_geometry_vao.destroy();
 
     cube_geometry_vbo.destroy();
     cube_geometry_ebo.destroy();
-    sprite_geometry_vbo.destroy();
-    sprite_geometry_ebo.destroy();
+    atlas_viewer_geometry_vbo.destroy();
+    atlas_viewer_geometry_ebo.destroy();
 
     model_program_shader.destroy();
     sprite_program_shader.destroy();
