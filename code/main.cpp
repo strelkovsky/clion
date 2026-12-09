@@ -28,6 +28,7 @@
 #include "resources.hpp"
 #include "sprite.hpp"
 #include "sprite_packer.hpp"
+#include "sprite_renderer.hpp"
 #include "text.hpp"
 
 auto main() -> int32_t
@@ -284,6 +285,8 @@ auto main() -> int32_t
     std::string texture_filename;
     sprite_atlas_file >> texture_filename;
 
+    auto sprite_atlas_image = load_image(texture_filename);
+
     uint32_t rectangles_count;
     sprite_atlas_file >> rectangles_count;
 
@@ -298,7 +301,8 @@ auto main() -> int32_t
 
         sprites.emplace_back(sprite);
 
-        sprites_geometry.append(create_sprite({0, 0, sprite.w, sprite.h}, false));
+        // TODO this can be made in another for loop after we are done with the reading? make sense?
+        sprites_geometry.append(create_sprite({0, 0, sprite.w, sprite.h}, sprite.x, sprite.y, sprite.w, sprite.h, sprite_atlas_image.width, sprite_atlas_image.height, false));
     }
 
     graphics::opengl::Buffer sprites_vbo;
@@ -315,8 +319,6 @@ auto main() -> int32_t
     sprites_vao.attach_elements(sprites_ebo);
     sprites_vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
     sprites_vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
-
-    auto sprite_atlas_image = load_image(texture_filename);
 
     graphics::opengl::Texture sprite_atlas_texture;
     sprite_atlas_texture.type = GL_TEXTURE_2D;
@@ -540,16 +542,14 @@ auto main() -> int32_t
 
         // sprites drawing - begin
 
-        uint32_t current_sprite_index = 0;
+        uint32_t current_sprite_index = 4;
 
         sprite_atlas_texture.bind(0);
-
-        glm::mat4 current_sprite_matrix = glm::translate(glm::mat4(1.0f), glm::vec3(450.0f, 450.0f, 0.0f));
-        transform_ubo.subdata(0, sizeof(current_sprite_matrix), &current_sprite_matrix);
-
         sprites_vao.bind();
 
-        graphics::opengl::Commands::draw_elements(GL_TRIANGLES, current_sprite_index * 6, 6);
+        render_sprite(1550.0f, 450.0f, 41, false,  transform_ubo);
+        render_sprite(1495.0f, 536.0f, 44, false, transform_ubo);
+        render_sprite(1765.0f, 536.0f, 44, true, transform_ubo);
 
         // sprites drawing - end
 
