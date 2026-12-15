@@ -73,4 +73,4 @@ auto SpriteAtlas::bind() const -> void
 }
 
 // TODO create at some point some SpeiteAtlasBAtcher in which you can have just one vbo, ebo, vao which includes multiples
-// sprite atlases and we offset the indexes for the sprites - better from the performance perspective
+//      sprite atlases and we offset the indexes for the sprites - better from the performance perspective

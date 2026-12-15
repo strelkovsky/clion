@@ -9,6 +9,7 @@ public:
     auto init(std::string_view filename) -> void;
     auto bind() const -> void;
 
+private:
     graphics::opengl::Texture texture;
     graphics::opengl::VertexArray vao;
 };
