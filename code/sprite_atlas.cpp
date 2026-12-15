@@ -54,22 +54,22 @@ auto SpriteAtlas::init(std::string_view filename) -> void
     sprites_ebo.create();
     sprites_ebo.storage(sizeof(uint32_t) * sprites_geometry.elements.size(), sprites_geometry.elements.data(), 0);
 
-    vao.create();
-    vao.attach_vertices(sprites_vbo, sizeof(sprite_vertex));
-    vao.attach_elements(sprites_ebo);
-    vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
-    vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
+    _vao.create();
+    _vao.attach_vertices(sprites_vbo, sizeof(sprite_vertex));
+    _vao.attach_elements(sprites_ebo);
+    _vao.attach_attribute({0, offsetof(sprite_vertex, position), 2, GL_FLOAT, 0});
+    _vao.attach_attribute({1, offsetof(sprite_vertex, texcoord), 2, GL_FLOAT,  0});
 
-    texture.type = GL_TEXTURE_2D;
-    texture.create();
-    texture.storage(sprite_atlas_image.width, sprite_atlas_image.height, GL_RGBA8, 1);
-    texture.subdata(sprite_atlas_image.width, sprite_atlas_image.height, GL_RGBA, 0, sprite_atlas_image.pixels);
+    _texture.type = GL_TEXTURE_2D;
+    _texture.create();
+    _texture.storage(sprite_atlas_image.width, sprite_atlas_image.height, GL_RGBA8, 1);
+    _texture.subdata(sprite_atlas_image.width, sprite_atlas_image.height, GL_RGBA, 0, sprite_atlas_image.pixels);
 }
 
 auto SpriteAtlas::bind() const -> void
 {
-    texture.bind(0);
-    vao.bind();
+    _texture.bind(0);
+    _vao.bind();
 }
 
 // TODO create at some point some SpeiteAtlasBAtcher in which you can have just one vbo, ebo, vao which includes multiples

@@ -10,6 +10,6 @@ public:
     auto bind() const -> void;
 
 private:
-    graphics::opengl::Texture texture;
-    graphics::opengl::VertexArray vao;
+    graphics::opengl::Texture _texture;
+    graphics::opengl::VertexArray _vao;
 };
